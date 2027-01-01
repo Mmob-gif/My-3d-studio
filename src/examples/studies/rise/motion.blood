@@ -1,0 +1,222 @@
+/// Paired catches and obstacle choreography. All poses are sampled at absolute film time.
+namespace bloodshot.rise
+
+priv fn stand(role: i32, x: f32, floor: f32, face: f32, mood: i32, t: f32) -> Actor {
+    let h = pt(x,floor-102.0,22.0)
+    let breath = std.f32.sin(3.9*t+face)*1.9
+    Actor {
+        role, hip: h, head: shift(h,3.0*face,-98.0+breath,0.0)
+        left: shift(h,-37.0,3.0+breath,7.0), right: shift(h,37.0,3.0-breath,7.0)
+        boot_l: shift(h,-20.0,92.0,-6.0), boot_r: shift(h,20.0,92.0,6.0)
+        face, mood
+    }
+}
+
+priv fn pose(a: Actor, b: Actor, t: f32) -> Actor {
+    Actor {
+        role: a.role, hip: between(a.hip,b.hip,t), head: between(a.head,b.head,t)
+        left: between(a.left,b.left,t), right: between(a.right,b.right,t)
+        boot_l: between(a.boot_l,b.boot_l,t), boot_r: between(a.boot_r,b.boot_r,t)
+        face: blend(a.face,b.face,t), mood: if t < 0.5 { a.mood } else { b.mood }
+    }
+}
+
+priv fn dive(t: f32) -> P {
+    let u = linear(t,2.06,4.4)
+    pt(-50.0+306.0*(2.0*u-u*u),-102.0-195.0*u+2208.0*u*u,22.0+84.0*arc(t,2.1,4.3))
+}
+
+// The same contact point drives both wrists from the catch until release.
+priv fn rescue(t: f32) -> P {
+    let pull = ease(t,4.94,6.75)
+    pt(212.0-120.0*pull,1794.0-69.0*pull-47.0*arc(t,4.94,6.75),32.0)
+}
+
+priv fn fall_pose(h: P, spin: f32, t: f32, role: i32) -> Actor {
+    let x = std.f32.cos(spin)
+    let y = std.f32.sin(spin)
+    let flap = 16.0*std.f32.sin(13.0*t)
+    Actor {
+        role, hip: h, head: shift(h,98.0*y,-98.0*x,0.0)
+        left: shift(h,-75.0*x+95.0*y,-95.0*x-75.0*y+flap,7.0)
+        right: shift(h,69.0*x+75.0*y,-75.0*x+69.0*y-flap,14.0)
+        boot_l: shift(h,-45.0*x-60.0*y,60.0*x-45.0*y,12.0)
+        boot_r: shift(h,32.0*x-85.0*y,85.0*x+32.0*y,0.0)
+        face: -0.65, mood: 1
+    }
+}
+
+priv fn opening(t: f32, role: i32) -> Actor {
+    if role == 2 {
+        let lunge = ease(t,1.56,2.1)
+        let a = stand(2,-215.0+81.0*lunge,0.0,0.85,if t > 0.45 && t < 1.65 { 5 } else { 2 },t)
+        let reach = ease(t,1.86,2.08)*(1.0-ease(t,2.33,2.7))
+        a.head = shift(a.head,18.0*lunge,7.0*lunge,0.0)
+        a.right = between(shift(a.hip,53.0,-52.0,15.0),shift(a.hip,89.0,-50.0,14.0),reach)
+        a.left = between(shift(a.hip,-47.0,-25.0,28.0),shift(a.hip,69.0,-35.0,22.0),reach)
+        a.boot_r = shift(a.boot_r,9.0*lunge,-21.0*arc(t,1.56,2.1),0.0)
+        return a
+    }
+    if role == 1 {
+        let pull = ease(t,4.94,6.75)
+        let back: f32 = if t < 10.8 { 0.0 } else { 1.0 }
+        let a = stand(1,137.0-98.0*pull+111.0*back,BASE,1.0-1.8*back,0,t)
+        let bend = (1.0-pull)*ease(t,3.5,4.38)
+        a.hip = shift(a.hip,0.0,22.0*bend,0.0)
+        a.head = shift(a.head,61.0*bend,51.0*bend,0.0)
+        let point = ease(t,8.84,9.4)*(1.0-ease(t,10.45,11.17))
+        a.left = between(shift(a.left,-20.0*bend,-39.0*bend,0.0),shift(a.hip,-20.0,-136.0,5.0),point)
+        let shoulder = ease(t,7.0,7.55)*(1.0-ease(t,10.5,10.99))
+        a.right = between(a.right,shift(a.hip,83.0,-40.0,20.0),shoulder)
+        a.right = between(a.right,rescue(t),ease(t,3.8,4.35)*(1.0-ease(t,6.8,7.25)))
+        a.mood = if (t > 7.58 && t < 8.91) || (t > 9.13 && t < 10.46) { 4 } else if t > 6.9 { 3 } else { 0 }
+        return a
+    }
+    if t < 2.06 {
+        let a = stand(0,-50.0,0.0,0.7-1.6*ease(t,0.8,1.55),if t < 1.17 { 3 } else { 1 },t)
+        a.right = shift(a.right,13.0,-121.0*(1.0-ease(t,0.62,1.43)),1.0)
+        return a
+    }
+    let slip = fall_pose(dive(t),0.16+1.01*arc(t,2.06,4.33),t,0)
+    slip.left = between(slip.left,rescue(t),ease(t,4.33,4.4))
+    if t < 4.4 { return slip }
+    let u = ease(t,4.94,6.75)
+    let h = pt(256.0-110.0*u+39.0*arc(t,4.94,6.75),1911.0-165.0*u-66.0*arc(t,4.94,6.75),22.0)
+    let a = stand(0,if t < 10.8 { 146.0 } else { 63.0 },BASE,-0.9,if t < 9.57 { 1 } else { 0 },t)
+    let crouch = ease(t,6.42,6.88)*(1.0-ease(t,8.79,10.06))
+    a.hip = shift(a.hip,0.0, 30.0*crouch,0.0)
+    a.head = shift(a.head,-18.0*crouch, 40.0*crouch,0.0)
+    a.right = shift(a.right,0.0, 20.0*crouch,0.0)
+    let b = fall_pose(h,0.15*(1.0-u),t,0)
+    b.left = rescue(t)
+    b.right = between(b.right,shift(h,62.0,-15.0,7.0),ease(t,4.45,5.4))
+    let result = pose(b,a,ease(t,6.02,6.75))
+    result.left = between(rescue(t),a.left,ease(t,6.78,7.18))
+    result
+}
+
+priv fn chapter(t: f32) -> i32 { std.f32.min(3.0,std.f32.floor((t-12.0)/5.0)).to_i32() }
+priv fn local_time(t: f32) -> f32 { t-12.0-5.0*chapter(t).to_f32() }
+priv fn distance_up(t: f32) -> f32 {
+    let block = chapter(t)
+    let u = local_time(t)
+    let early: f32 = if block == 1 { 5.0 } else { 7.0 }
+    let late: f32 = if block == 3 { 7.0 } else { 10.0 }
+    block.to_f32()*10.0 + early*ease(u,0.0,2.54)+(late-early)*ease(u,3.28,5.0)
+}
+
+// Feet alternate planted and swing phases, in units of a single ladder pitch.
+priv fn rung(q: f32, side: f32, hand: bool) -> P {
+    let phase = std.f32.floor(q)
+    let u = q-phase
+    let free = std.f32.cos(phase*std.f32.PI)*side > 0.0
+    let step = if free { phase-1.0+2.0*ease(u,0.04,0.96) } else { phase }
+    let lift = if free { arc(u,0.0,1.0) } else { 0.0 }
+    let x = if hand { 39.0 } else { 21.0 }
+    pt(63.0+side*x,BASE-step*44.0-(if hand { 220.0 } else { 10.0 }),-13.0+lift*22.0)
+}
+
+priv fn obstacle_pose(t: f32, role: i32) -> Actor {
+    let u = local_time(t)
+    if role == 1 || role == 2 {
+        let good = role == 1
+        let a = if good { stand(1,149.0,BASE,-0.74,0,t) } else { stand(2,-55.0,0.0,0.93,2,t) }
+        let wind = if good { ease(u,0.89,1.27) } else { ease(u,0.19,0.59) }
+        let tilt = (wind-0.5)*32.0
+        a.head = shift(a.head,tilt,4.0,0.0)
+        a.left = shift(a.hip,-51.0+23.0*wind,-18.0-31.0*wind,22.0)
+        let hand = if good { pt(198.0,BASE-244.0,39.0) } else { pt(38.0,-147.0,44.0) }
+        a.right = between(shift(a.hip,68.0,if good { -28.0 } else { -124.0 },8.0),hand,wind)
+        return a
+    }
+    let q = distance_up(t)
+    let block = chapter(t)
+    let grab = ease(u,1.96,2.31)*(1.0-ease(u,4.01,4.7))
+    let recoil = arc(u,3.27,3.65)
+    let h = pt(63.0+6.0*std.f32.sin(q*std.f32.PI),BASE-114.0-q*44.0+9.0*recoil,16.0)
+    let a = Actor {
+        role: 0, hip: h, head: shift(h,8.0,-96.0,11.0)
+        left: rung(q+0.45,-1.0,true), right: rung(q+0.45,1.0,true)
+        boot_l: rung(q,-1.0,false), boot_r: rung(q,1.0,false)
+        face: 0.65, mood: 0
+    }
+    let block_it = ease(u,2.34,2.97)
+    let top = if block == 0 { shift(h,46.0,-143.0,21.0) } else { shift(h,67.0,-94.0,15.0) }
+    a.right = between(a.right,between(shift(h,73.0,-30.0,22.0),top,block_it),grab)
+    if block == 1 {
+        let swing = arc(u,3.3,5.0)
+        let offset = 113.0*swing
+        a.hip = shift(a.hip,offset,0.0,swing*54.0)
+        a.head = shift(a.head,offset-26.0*swing,0.0,swing*54.0)
+        a.boot_l = shift(a.boot_l,offset*1.23,17.0*swing,swing*51.0)
+        a.boot_r = shift(a.boot_r,offset*1.36,0.0,swing*51.0)
+        a.left = shift(a.left,offset*0.93,0.0,swing*50.0)
+        a.right = shift(a.right,offset*0.79,-38.0*swing,swing*51.0)
+    }
+    if block == 3 {
+        let spring = ease(u,3.06,3.31)
+        a.hip = shift(a.hip,0.0,26.0*spring,0.0)
+        a.head = shift(a.head,0.0,31.0*spring,0.0)
+        if u > 3.31 {
+            let leap = linear(u,3.31,5.9)
+            let peak = arc(u,3.31,5.9)
+            let leap_hip = between(a.hip,pt(-56.0,-102.0,22.0),leap)
+            let b = fall_pose(shift(leap_hip,164.0*peak,-234.0*peak,41.0*peak),-0.52*peak,t,0)
+            b.mood = 0
+            b.right = shift(b.hip,54.0,-120.0,3.0)
+            let airborne = pose(a,b,ease(u,3.31,3.61))
+            return pose(airborne,stand(0,-56.0,0.0,-0.85,0,t),ease(u,5.41,5.9))
+        }
+    }
+    a
+}
+
+priv fn last_grip(t: f32) -> P {
+    let lift = ease(t,41.0,42.32)
+    pt(26.0-156.0*lift,-49.0-89.0*lift-37.0*arc(t,41.0,42.32),32.0)
+}
+
+priv fn finale(t: f32, role: i32) -> Actor {
+    let turn = ease(t,34.4,35.55)
+    let lift = ease(t,41.0,42.32)
+    if role == 2 {
+        let run = linear(t,33.76,35.02)
+        let a = stand(2,-276.0+141.0*run,0.0,0.9,2,t)
+        let phase = 18.85*run
+        a.boot_l = shift(a.boot_l,19.0*std.f32.sin(phase),-22.0*std.f32.max(0.0,std.f32.sin(phase)),0.0)
+        a.boot_r = shift(a.boot_r,-19.0*std.f32.sin(phase),-22.0*std.f32.max(0.0,-std.f32.sin(phase)),0.0)
+        a.head = shift(a.head,21.0*run,7.0*run,0.0)
+        a.right = shift(a.hip,68.0,-43.0,20.0)
+        a.left = shift(a.hip,-33.0,-48.0+29.0*std.f32.cos(phase),19.0)
+        let u = linear(t,35.08,37.34)
+        let h = pt(-135.0+334.0*ease(t,35.08,36.41),-102.0+708.0*u*u-182.0*arc(u,0.0,0.62),24.0+58.0*arc(u,0.0,1.0))
+        let b = fall_pose(h,6.28*ease(t,35.07,37.28),t,2)
+        return pose(a,b,ease(t,35.08,35.42))
+    }
+    if role == 1 {
+        let u = ease(t,39.54,41.0)
+        let b = stand(1,151.0,BASE,-0.69,3,39.54)
+        b.left = shift(b.hip,-43.0,-127.0,2.0)
+        let f = fall_pose(pt(77.0,80.0,22.0),0.14,t,1)
+        f.mood = 3
+        f.left = last_grip(t)
+        let up = pose(b,f,u)
+        up.left = shift(up.left,0.0,-12.0*arc(t,39.55,41.0),0.0)
+        let a = stand(1,-68.0,0.0,-0.63,3,t)
+        let saved = pose(up,a,lift)
+        saved.left = between(last_grip(t),a.left,ease(t,42.3,42.94))
+        if t < 41.0 { return up }
+        saved.hip = shift(saved.hip,21.0*arc(t,41.0,42.32),-84.0*arc(t,41.0,42.32),0.0)
+        saved.head = shift(saved.head,21.0*arc(t,41.0,42.32),-84.0*arc(t,41.0,42.32),0.0)
+        return saved
+    }
+    let a = stand(0,-56.0-133.0*lift,0.0,-0.85+1.54*ease(t,35.1,35.6),if t > 40.6 { 3 } else { 0 },if t >= 35.55 && t < 36.38 { 35.55 } else { t })
+    let braced = arc(t,32.9,33.48)+arc(t,34.62,35.58)
+    let lean = ease(t,37.97,38.55)*(1.0-lift)
+    a.hip = shift(a.hip,-15.0*turn+20.0*lean,27.0*braced+15.0*lean,0.0)
+    a.head = shift(a.head,52.0*lean-12.0*braced,35.0*braced+37.0*lean,0.0)
+    a.left = between(a.left,pt(-67.0,-145.0,42.0),arc(t,34.46,35.63))
+    a.right = between(a.right,shift(a.hip,62.0,-85.0,8.0),arc(t,35.06,36.13))
+    a.right = between(a.right,last_grip(t),ease(t,38.2,38.6)*(1.0-ease(t,42.32,42.91)))
+    a
+}

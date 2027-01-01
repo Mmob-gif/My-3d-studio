@@ -1,0 +1,184 @@
+/// The Hand That Saved You. A vertical short told in two mirrored rescues.
+namespace bloodshot.rise
+
+priv const MARK: str = "BECOMING UNSTOPPABLE"
+priv const FIRST: str = "Never forget the hand"
+priv const SECOND: str = "that caught you."
+priv const QUOTE: u8 = 16u8
+
+@derive(Copy)
+pub struct Ascent {
+    priv mark: f32, priv first: f32, priv second: f32
+}
+
+priv fn line(mut v: ui.View<bloodshot.PreviewMsg>, mut st: bloodshot.Stage, key: str, words: str,
+             x: f32, y: f32, size: f32, face: u8, ink: ui.Color) {
+    bloodshot.draw_text(mut v,mut st,key,words,bloodshot.TextSpec { x,y,size_pt: size,face,ink })
+}
+
+priv fn title(mut v: ui.View<bloodshot.PreviewMsg>, mut st: bloodshot.Stage, mut c: Board,
+              words: str, y: f32, size: f32, tint: ui.Color) {
+    let w = bloodshot.text_w(words,size,ui.FACE_BOLD)
+    let x = 270.0-w*0.5
+    let base = alpha(DARK,0.97*tint.a)
+    band(mut c,x-17.0,y-8.0,w+34.0,size*1.35+17.0,base,base)
+    band(mut c,x-17.0,y-8.0,4.0,size*1.35+17.0,tint,tint)
+    line(mut v,mut st,"voice$words",words,x,y,size,ui.FACE_BOLD,tint)
+}
+
+priv fn label_opacity(role: i32, t: f32) -> f32 {
+    if t >= 4.25 && t < 4.97 { return 0.0 }
+    if t >= 40.86 && t < 41.52 { return 0.0 }
+    if role == 2 {
+        if t >= 2.1 && t < 3.0 { return 1.0-ease(t,2.28,2.53) }
+        if t > 10.8 && t < 12.0 { return ease(t,11.61,11.76) }
+    }
+    if role == 1 && t < 4.25 { return ease(t,4.04,4.23) }
+    if role == 0 && t >= 35.55 && t < 36.38 { return 1.0-ease(t,35.55,35.9) }
+    if role == 0 && t >= 40.74 && t < 40.86 { return ease(t,40.74,40.86) }
+    1.0
+}
+
+priv fn lettering(mut v: ui.View<bloodshot.PreviewMsg>, mut st: bloodshot.Stage, mut c: Board,
+                  r: Ascent, cam: Lens, t: f32) {
+    let prev = screen(-500.0,-500.0)
+    for j in 0..3 {
+        let role = j.to_i32()
+        if !visible(t,role) { continue }
+        let h = story(t,role).head
+        let p = project(cam,h)
+        let k = zoom(cam,h)
+        if label_opacity(role,t) <= 0.001 { continue }
+        let w: f32 = if role == 0 { 36.0 } else if role == 1 { 67.0 } else { 57.0 }
+        let ink = if role == 0 { HONEY } else if role == 1 { SEA } else { rgb(255,148,156) }
+        let name = if role == 0 { "YOU" } else if role == 1 { "FRIEND" } else { "HATER" }
+        let x = std.f32.max(60.0,std.f32.min(480.0,p.x))
+        let y = std.f32.max(22.0,std.f32.min(860.0,p.y-k*33.0-40.0))
+        if role == 0 && t >= 35.55 && t < 36.38 { y = 267.0+99.0*(t-35.55) }
+        if t >= 10.8 && t < 12.0 && role == 1 { x = std.f32.max(x,prev.x+99.0) }
+        if (prev.x-x).abs() < 96.0 && (prev.y-y).abs() < 46.0 {
+            if x > prev.x { x = prev.x+96.0 } else { x = prev.x-96.0 }
+        }
+        prev = screen(x,y)
+        let fade = label_opacity(role,t)
+        let ink = alpha(ink,fade)
+        let bg = alpha(DARK,ui.clamp01(fade*1.5))
+        band(mut c,x-w*0.5-9.0,y-3.0,w+18.0,28.0,bg,bg)
+        band(mut c,x-w*0.5-9.0,y-4.0,w+18.0,1.6,ink,ink)
+        tri(mut c,screen(x-4.0,y+24.0),screen(x+4.0,y+24.0),screen(x,y+29.0),ink)
+        line(mut v,mut st,"name$j",name,x-w*0.5,y,16.0,ui.FACE_BOLD,ink)
+    }
+    if t >= 0.4 && t < 2.1 {
+        title(mut v,mut st,mut c,"YOU ARE A LOSER!",746.0,29.0,alpha(rgb(255,133,137),ease(t,0.4,0.53)))
+    } else if t >= 7.48 && t < 9.06 {
+        title(mut v,mut st,mut c,"He pushed you down.",759.0,27.0,alpha(LIGHT,ease(t,7.48,7.6)*(1.0-ease(t,8.94,9.06))))
+    } else if t >= 9.06 && t < 10.8 {
+        title(mut v,mut st,mut c,"I'll help you rise.",759.0,29.0,alpha(SEA,ease(t,9.06,9.18)))
+    } else if t >= 12.0 && t < 32.0 && local_time(t) < 0.8 {
+        let kind = chapter(t)
+        let word = if kind == 0 { "DOUBT" } else if kind == 1 { "FAILURE" } else if kind == 2 { "FEAR" } else { "HATE" }
+        title(mut v,mut st,mut c,word,742.0,36.0,rgb(255,120,110))
+    } else if t >= 42.05 {
+        let u = ease(t,42.05,42.51)
+        let w = ease(t,42.21,42.77)
+        band(mut c,0.0,615.0,540.0,84.0,alpha(DARK,0.0),alpha(DARK,0.97*u))
+        band(mut c,0.0,699.0,540.0,143.0,alpha(DARK,0.97*u),alpha(DARK,0.97*u))
+        band(mut c,0.0,842.0,540.0,118.0,alpha(DARK,0.78*u),alpha(DARK,0.56*u))
+        band(mut c,270.0-37.0*u,699.0,74.0*u,1.8,HONEY,HONEY)
+        line(mut v,mut st,"first",FIRST,270.0-r.first*0.5,719.0+11.0*(1.0-u),31.0,QUOTE,alpha(LIGHT,u))
+        line(mut v,mut st,"second",SECOND,270.0-r.second*0.5,764.0+11.0*(1.0-w),34.0,QUOTE,alpha(HONEY,w))
+    }
+    line(mut v,mut st,"brand",MARK,270.0-r.mark*0.5,898.0,12.0,ui.FACE_SEMIBOLD,alpha(LIGHT,0.64))
+}
+
+impl bloodshot.Painter for Ascent {
+    fn draw(r: Ascent, sample: bloodshot.Sample, mut stage: bloodshot.Stage, mut v: ui.View<bloodshot.PreviewMsg>) {
+        // Keep frame-aligned edit points stable after f32 conversion and local-time subtraction.
+        let t = bloodshot.secs(sample.t_ns)+0.00001
+        let cam = camera(t)
+        v.stack("rise",ui.Box { w: ui.Sizing.Fill,h: ui.Sizing.Fill }) { mut v =>
+            let c = Board { items: Vec.with_capacity(4096) }
+            picture(mut c,cam,t)
+            lettering(mut v,mut stage,mut c,r,cam,t)
+            for i in 0..c.items.len() { stage.tri(c.items[i]) }
+        }
+    }
+}
+
+priv fn build_scene(path: Option<str>) -> bloodshot.Scene<Ascent> needs { std.sys.Fs, bloodshot.TextHost } fails { bloodshot.Error } {
+    let seq = bloodshot.Seq.new()
+    let _ = seq.beat("The summit")
+    seq.seek(bloodshot.ms(2100))
+    let _ = seq.beat("Betrayal")
+    seq.seek(bloodshot.ms(4400))
+    let _ = seq.beat("A hand")
+    seq.seek(bloodshot.ms(7500))
+    let _ = seq.beat("The promise")
+    let cuts: Vec<u64> = [bloodshot.ms(2100),bloodshot.ms(4250),bloodshot.ms(4970),bloodshot.ms(7000),bloodshot.ms(10800)]
+    for i in 0..4u64 {
+        let at = 12000u64+5000u64*i
+        cuts.push(bloodshot.ms(at))
+        cuts.push(bloodshot.ms(at+800))
+        cuts.push(bloodshot.ms(at+1650))
+        seq.seek(bloodshot.ms(at))
+        let _ = seq.beat("Test $i")
+    }
+    for at in [32900u64,35550u64,37930u64,38980u64,40860u64,41520u64] { cuts.push(bloodshot.ms(at)) }
+    seq.seek(bloodshot.ms(32900))
+    let _ = seq.beat("Return")
+    seq.seek(bloodshot.ms(41000))
+    let _ = seq.beat("A hand returned")
+    seq.seek(bloodshot.ms(45000))
+    let clips: Vec<bloodshot.AudioClip> = match path {
+        .Some(wav) => { soundtrack(wav)?; [bloodshot.AudioClip.single(wav)] }
+        .None => []
+    }
+    let font = if std.sys.Fs.exists("/usr/share/fonts/truetype/msttcorefonts/Georgia.ttf") ?? false {
+        "/usr/share/fonts/truetype/msttcorefonts/Georgia.ttf"
+    } else if std.sys.Fs.exists("/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf") ?? false {
+        "/usr/share/fonts/truetype/noto/NotoSerif-Regular.ttf"
+    } else { "Georgia" }
+    let _ = bloodshot.register_font_file(font,QUOTE)
+    let rig = Ascent {
+        mark: bloodshot.exact_advance(MARK,12.0,ui.FACE_SEMIBOLD)
+        first: bloodshot.exact_advance(FIRST,31.0,QUOTE)
+        second: bloodshot.exact_advance(SECOND,34.0,QUOTE)
+
+    }
+    bloodshot.Scene<Ascent> {
+        title: "The Hand That Saved You", duration_ns: bloodshot.ms(45000), tl: seq.compile_timeline()?
+        spec: bloodshot.CanvasSpec {
+            width_px: bloodshot.EvenPx(1080u32), height_px: bloodshot.EvenPx(1920u32)
+            ..bloodshot.CanvasSpec.hd1080p60()
+        }
+        rig, cuts: move cuts, fonts: [bloodshot.FontSpec { slot: QUOTE,spec: font.clone() }]
+        auto_glide: true, audio: clips
+    }
+}
+
+pub fn run(args: Vec<str>) -> u8 needs {
+    std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock,
+    ui.WindowHost, bloodshot.Host, bloodshot.TextHost
+} {
+    let params = try { bloodshot.FilmParams.parse(args)? } catch { u => return cli.report(u) }
+    try {
+        params.apply_cli_overrides()?
+        let .Some(opts) = params.finish()? else { return 0u8 }
+        if !opts.uses_audio() {
+            return bloodshot.run_scene_cli(build_scene(.None)?, opts)
+        }
+        let tmp_dir = std.sys.temp_dir()
+        let (pid, nonce) = std.sys.Fs.temp_seed("rise")
+        let wav = std.path.join_in(std.path.host_flavor(), tmp_dir, "bloodshot-rise-${pid}-${nonce}.wav")
+        defer { std.sys.Fs.remove(wav) ?? () }
+        bloodshot.run_scene_cli(build_scene(.Some(wav.clone()))?, opts)
+    } catch {
+        e => { std.sys.Stdio.eprintln("Rise: ${e.detail}"); 1u8 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { bloodshot.FilmHost } {
+        run(std.os.args())
+    }
+}

@@ -1,0 +1,377 @@
+/// Ink Blade cast. The six animated anchors stay in world space until the arm and leg
+/// solves are complete. Each projected costume panel shares the joint it covers.
+namespace bloodshot.rise
+
+priv struct Actor {
+    priv role: i32
+    priv hip: P
+    priv head: P
+    priv left: P
+    priv right: P
+    priv boot_l: P
+    priv boot_r: P
+    priv face: f32
+    priv mood: i32
+}
+
+priv const SEAM: ui.Color = ui.Color.srgb(14u8, 18u8, 37u8, 1.0)
+priv const LINING: ui.Color = ui.Color.srgb(37u8, 43u8, 71u8, 1.0)
+priv const DENIM: ui.Color = ui.Color.srgb(61u8, 71u8, 101u8, 1.0)
+priv const PORCELAIN: ui.Color = ui.Color.srgb(255u8, 254u8, 244u8, 1.0)
+priv const PORCELAIN_SHADE: ui.Color = ui.Color.srgb(172u8, 187u8, 212u8, 1.0)
+
+@derive(Copy)
+priv struct Silks {
+    priv sun: ui.Color
+    priv cloth: ui.Color
+    priv fold: ui.Color
+}
+
+priv fn silks(role: i32) -> Silks {
+    if role == 1 {
+        return Silks { sun: rgb(133u8, 255u8, 208u8), cloth: rgb(16u8, 211u8, 149u8), fold: rgb(8u8, 99u8, 108u8) }
+    }
+    if role == 2 {
+        return Silks { sun: rgb(255u8, 127u8, 107u8), cloth: rgb(251u8, 47u8, 75u8), fold: rgb(133u8, 16u8, 63u8) }
+    }
+    Silks { sun: rgb(255u8, 243u8, 137u8), cloth: rgb(255u8, 193u8, 24u8), fold: rgb(205u8, 89u8, 19u8) }
+}
+
+// The local horizontal axis is (u, v), including projected scale. Its perpendicular
+// follows the seam, so cuffs and stitching turn with the body, even upside down.
+@derive(Copy)
+priv struct SeamFrame {
+    priv base: ui.canvas.Pt
+    priv u: f32
+    priv v: f32
+}
+
+priv fn SeamFrame.at(f: SeamFrame, x: f32, y: f32) -> ui.canvas.Pt {
+    screen(f.base.x + x*f.u - y*f.v, f.base.y + x*f.v + y*f.u)
+}
+
+priv fn SeamFrame.shift(f: SeamFrame, x: f32, y: f32) -> SeamFrame {
+    SeamFrame { base: f.at(x, y), u: f.u, v: f.v }
+}
+
+priv fn seam_axis(p: ui.canvas.Pt, q: ui.canvas.Pt, scale: f32) -> SeamFrame {
+    let n = p.dist(q)
+    if n < 0.001 { return SeamFrame { base: p, u: scale, v: 0.0 } }
+    SeamFrame { base: p, u: (q.y - p.y)*scale/n, v: (p.x - q.x)*scale/n }
+}
+
+priv fn swatch(mut c: Board, f: SeamFrame, x: f32, y: f32, w: f32, h: f32, ink: ui.Color) {
+    quad(mut c, f.at(x, y), f.at(x+w, y), f.at(x+w, y+h), f.at(x, y+h), ink)
+}
+
+// Widths are half-widths, and the central crease catches the key light.
+priv fn taper(mut c: Board, f: SeamFrame, top: f32, end: f32, w: f32, r: f32, ink: ui.Color) {
+    quad(mut c, f.at(-w, top), f.at(w, top), f.at(r, end), f.at(-r, end), ink)
+}
+
+priv fn drape(mut c: Board, f: SeamFrame, top: f32, end: f32, w: f32, r: f32, dye: Silks) {
+    taper(mut c, f, top - 0.5, end + 0.6, w + 1.7, r + 1.7, SEAM)
+    let p = f.at(-w, top)
+    let q = f.at(-w*0.28, top)
+    let d = f.at(w, top)
+    let e = f.at(-r, end)
+    let h = f.at(-r*0.28, end)
+    let j = f.at(r, end)
+    gradient(mut c, p, q, e, dye.sun, dye.cloth, dye.sun)
+    gradient(mut c, e, q, h, dye.sun, dye.cloth, dye.cloth)
+    gradient(mut c, q, d, h, dye.cloth, dye.fold, dye.cloth)
+    gradient(mut c, d, j, h, dye.fold, dye.fold, dye.cloth)
+    tri(mut c, q, j, h, alpha(dye.fold, 0.28))
+}
+
+priv fn cuff_arc(mut c: Board, f: SeamFrame, x: f32, y: f32, w: f32, h: f32, ink: ui.Color) {
+    let p = f.at(x-w, y)
+    let q = f.at(x-w*0.6, y-h)
+    let d = f.at(x+w*0.6, y-h)
+    let e = f.at(x+w, y)
+    let g = f.at(x+w*0.6, y+h)
+    let j = f.at(x-w*0.6, y+h)
+    quad(mut c, p, q, d, e, ink)
+    quad(mut c, e, g, j, p, ink)
+}
+
+// Orthogonally project a bend pole onto the circle at the midpoint of two
+// equal length bones. The fall and grip can fully extend without a kink.
+priv fn hinge(a: P, b: P, pole: P, bone: f32) -> P {
+    let x = b.x - a.x
+    let y = b.y - a.y
+    let z = b.z - a.z
+    let span = x*x + y*y + z*z
+    let along = (x*pole.x + y*pole.y + z*pole.z) / std.f32.max(0.0001, span)
+    let h = pt(pole.x - x*along, pole.y - y*along, pole.z - z*along)
+    let d2 = std.f32.max(0.0, bone*bone - span*0.25)
+    let k = std.f32.sqrt(d2/std.f32.max(0.001, h.x*h.x + h.y*h.y + h.z*h.z))
+    pt(a.x + x*0.5 + h.x*k, a.y + y*0.5 + h.y*k, a.z + z*0.5 + h.z*k)
+}
+
+priv fn seam_root(a: Actor, side: f32, level: f32, w: f32) -> P {
+    let x = a.head.x - a.hip.x
+    let y = a.head.y - a.hip.y
+    let width = side*w*(1.0 - 0.17*std.f32.abs(a.face))
+    let unit = width / std.f32.max(0.1, std.f32.sqrt(x*x + y*y))
+    pt(a.hip.x + x*level - y*unit, a.hip.y + y*level + x*unit,
+        a.hip.z + (a.head.z - a.hip.z)*level - side*w*a.face*0.52)
+}
+
+priv fn high_top(mut c: Board, foot: SeamFrame, sign: f32, dye: Silks) {
+    // A high cuff, sloped vamp, toe guard, two laces, a pale rubber outsole.
+    let f = foot
+    swatch(mut c, f, -8.7, -10.0, 17.4, 18.0, SEAM)
+    quad(mut c, f.at(-sign*9.0, -4.0), f.at(sign*7.0, -9.0),
+        f.at(sign*20.0, 2.0), f.at(sign*20.0, 9.8), SEAM)
+    swatch(mut c, f, -sign*9.0, 3.8, sign*29.0, 6.2, SEAM)
+    swatch(mut c, f, -sign*7.2, 5.6, sign*25.7, 2.5, PORCELAIN)
+    swatch(mut c, f, -7.0, -8.0, 13.8, 3.0, dye.cloth)
+    quad(mut c, f.at(-sign*7.0, -4.0), f.at(sign*6.8, -4.0),
+        f.at(sign*16.5, 3.4), f.at(-sign*7.0, 3.4), LINING)
+    tri(mut c, f.at(-sign*5.3, -2.0), f.at(-sign*1.0, 2.5), f.at(sign*9.0, -0.5), dye.sun)
+    swatch(mut c, f, sign*3.0, -4.8, sign*4.6, 1.0, PORCELAIN_SHADE)
+    swatch(mut c, f, sign*6.0, -2.3, sign*4.6, 1.0, PORCELAIN_SHADE)
+}
+
+priv fn trouser(mut c: Board, cam: Lens, a: Actor, side: f32, target: P, dye: Silks, body: SeamFrame) {
+    let root = seam_root(a, side, 0.0, 9.8)
+    let knee = hinge(root, target, pt(a.face*1.2 + side*0.42, -0.08, 1.1), 47.0)
+    let top = project(cam, root)
+    let bend = project(cam, knee)
+    let foot = project(cam, target)
+    let k = zoom(cam, knee)
+    let w = std.f32.max(0.01, k)
+    let thigh = seam_axis(top, bend, k)
+    let shin = seam_axis(bend, foot, k)
+    let length = top.dist(bend)/w
+    let lower = bend.dist(foot)/w
+    let navy = Silks { sun: DENIM, cloth: LINING, fold: SEAM }
+    drape(mut c, thigh, -4.5, length, 10.8, 7.8, navy)
+    quad(mut c, thigh.at(side*9.6, 0.0), thigh.at(side*6.0, 0.0),
+        thigh.at(side*6.0, length*0.8), thigh.at(side*8.0, length*0.67), dye.cloth)
+    drape(mut c, shin, -2.0, lower, 7.5, 5.3, navy)
+    cuff_arc(mut c, shin, 0.0, 1.0, 9.0, 7.6, SEAM)
+    cuff_arc(mut c, shin, 0.0, 1.0, 6.7, 5.5, LINING)
+    tri(mut c, shin.at(-5.4, -2.0), shin.at(4.8, -2.0), shin.at(-4.0, 1.8), DENIM)
+    taper(mut c, shin, lower*0.62, lower*0.67, 6.2, 5.9, dye.sun)
+    let toe = if std.f32.abs(a.face) > 0.42 { a.face } else { side }
+    let size = zoom(cam, target)
+    let angle = std.f32.atan2(body.v, body.u)
+    let roll = angle*ui.clamp01((a.hip.y + 74.0 - target.y)/70.0)
+    let boot = SeamFrame { base: foot, u: std.f32.cos(roll)*size, v: std.f32.sin(roll)*size }
+    high_top(mut c, boot, if toe < 0.0 { -1.0 } else { 1.0 }, dye)
+}
+
+priv fn glove(mut c: Board, f: SeamFrame, side: f32, dye: Silks) {
+    // Finger axes spread about the forearm. Keep all fingertips inside the contact area.
+    cuff_arc(mut c, f, 0.0, -1.2, 6.4, 6.4, SEAM)
+    cuff_arc(mut c, f, 0.0, -1.2, 5.2, 5.0, PORCELAIN_SHADE)
+    cuff_arc(mut c, f, -0.6, -2.5, 4.0, 3.0, PORCELAIN)
+    for j in 0..4 {
+        let x = side*(j.to_f32() - 1.5)*2.52
+        let y: f32 = if j == 1 { 9.0 } else if j == 3 { 6.0 } else { 7.8 }
+        let spread = f.shift(x, 1.6)
+        quad(mut c, spread.at(-1.77, 0.0), spread.at(1.77, 0.0),
+            spread.at(1.42+x*0.36, y-1.0), spread.at(-1.42+x*0.36, y-1.0), SEAM)
+        quad(mut c, spread.at(-1.0, 0.0), spread.at(1.0, 0.0),
+            spread.at(0.78+x*0.32, y-2.0), spread.at(-0.78+x*0.32, y-2.0), PORCELAIN)
+    }
+    quad(mut c, f.at(-side*4.0, -5.0), f.at(-side*9.5, 0.0), f.at(-side*8.0, 4.8), f.at(-side*3.8, 0.0), SEAM)
+    quad(mut c, f.at(-side*4.0, -3.6), f.at(-side*8.1, 0.3), f.at(-side*7.6, 2.6), f.at(-side*3.0, 0.0), PORCELAIN)
+    swatch(mut c, f, -5.5, -7.0, 11.0, 2.3, dye.sun)
+}
+
+priv fn sleeve(mut c: Board, cam: Lens, a: Actor, side: f32, hand: P, dye: Silks) {
+    let root = seam_root(a, side, 0.605, 21.0)
+    let joint = hinge(root, hand, pt(side*0.79 - 0.31*a.face, 0.95, -0.61), 35.0)
+    let shoulder = project(cam, root)
+    let elbow = project(cam, joint)
+    let fingers = project(cam, hand)
+    let k = zoom(cam, joint)
+    let upper = seam_axis(shoulder, elbow, k)
+    let lower = seam_axis(elbow, fingers, k)
+    let length = shoulder.dist(elbow)/std.f32.max(k, 0.01)
+    let reach = elbow.dist(fingers)/std.f32.max(k, 0.01)
+    cuff_arc(mut c, upper, 0.0, 0.0, 10.3, 9.4, SEAM)
+    cuff_arc(mut c, upper, 0.0, 0.0, 8.4, 7.6, dye.sun)
+    drape(mut c, upper, -2.0, length, 8.7, 5.8, dye)
+    taper(mut c, upper, length*0.45, length*0.55, 7.8, 7.3, SEAM)
+    taper(mut c, upper, length*0.56, length*0.61, 7.5, 7.3, PORCELAIN)
+    cuff_arc(mut c, lower, 0.0, 0.0, 7.5, 7.5, SEAM)
+    let guard = Silks { sun: DENIM, cloth: LINING, fold: SEAM }
+    drape(mut c, lower, -1.0, reach, 6.3, 5.1, guard)
+    taper(mut c, lower, reach*0.13, reach*0.24, 6.4, 6.0, dye.cloth)
+    taper(mut c, lower, reach*0.54, reach*0.86, 5.9, 5.1, dye.fold)
+    let m = zoom(cam, hand)/std.f32.max(0.01, k)
+    glove(mut c, SeamFrame { base: fingers, u: lower.u*m, v: lower.v*m }, side, dye)
+}
+
+// A moving fold traverses the scarf from the knot to its two free tips. At the
+// plunge the tips stream up past the shoulders. The three cuts are distinct.
+priv fn ribbon(mut c: Board, f: SeamFrame, a: Actor, t: f32, dye: Silks) {
+    let side: f32 = if a.face > 0.0 { -1.0 } else { 1.0 }
+    let lift = if a.role == 0 { arc(t, 2.0, 5.0) } else if a.role == 2 { arc(t, 35.3, 37.5) } else { 0.0 }
+    let length: f32 = if a.role == 1 { 51.0 } else if a.role == 2 { 43.0 } else { 62.0 }
+    let high = f.at(0.0, -6.0)
+    let low = f.at(0.0, 9.0)
+    for j in 1..9 {
+        let u = j.to_f32()/8.0
+        let x = side*(length*u + 4.0)
+        let y = u*(13.0 - 49.0*lift + 7.4*std.f32.sin(t*6.1 - u*7.0 + a.role.to_f32()))
+        let p = f.at(x, y - 6.0 + u)
+        let q = f.at(x, y + 7.0 - 4.0*u)
+        let ink = if j < 4 { dye.fold } else { dye.cloth }
+        quad(mut c, high, p, q, low, ink)
+        quad(mut c, high, p, p.translate(-1.5*f.v, 1.5*f.u), low, alpha(dye.sun, 0.4))
+        high = p
+        low = q
+    }
+    tri(mut c, high, high.translate(side*13.0*f.u, side*13.0*f.v), low, dye.cloth)
+    tri(mut c, high, low.translate(side*7.0*f.u-3.0*f.v, side*7.0*f.v+3.0*f.u), low, dye.fold)
+}
+
+priv fn jacket(mut c: Board, f: SeamFrame, a: Actor, dye: Silks) {
+    // Integrated high-waisted trousers under a fitted jacket with asymmetric zip.
+    taper(mut c, f, -13.0, 10.0, 18.0, 20.7, SEAM)
+    taper(mut c, f, -9.0, 8.5, 17.5, 18.7, LINING)
+    drape(mut c, f, -60.0, -6.0, 23.7, 14.9, dye)
+    let adjust = a.face*6.4
+    let placket = f.shift(adjust, 0.0)
+    tri(mut c, f.at(-21.0, -60.5), f.at(20.0, -60.5), placket.at(0.0, -37.0), LINING)
+    quad(mut c, f.at(-12.3, -57.0), placket.at(-1.0,-46.0), placket.at(-1.0, -39.0),
+        f.at(-16.0,-57.0), dye.sun)
+    quad(mut c, f.at(12.3, -57.0), placket.at(1.0,-46.0), placket.at(1.0, -39.0),
+        f.at(16.0,-57.0), dye.fold)
+    swatch(mut c, placket, -1.1, -43.0, 2.2, 37.0, SEAM)
+    swatch(mut c, placket, -1.5, -39.0, 3.0, 5.0, PORCELAIN)
+    // Embroidered two-chevron summit symbol on YOU. FRIEND carries a medic's
+    // harness, HATER has three diagonal stripes cut through the breast panel.
+    if a.role == 0 {
+        let crest = f.shift(-9.8 + adjust*0.59, -32.3)
+        for n in 0..2 {
+            let b = crest.shift(0.0, n.to_f32()*4.8)
+            quad(mut c, b.at(-4.0, 0.0), b.at(0.0, -3.5), b.at(0.0, 0.0), b.at(-4.0, 3.5), SEAM)
+            quad(mut c, b.at(0.0, -3.5), b.at(4.0, 0.0), b.at(4.0, 3.5), b.at(0.0, 0.0), SEAM)
+        }
+    } else if a.role == 1 {
+        quad(mut c, f.at(11.0, -60.0), f.at(21.5, -60.0), f.at(-8.0, -8.0), f.at(-16.0, -8.0), LINING)
+        swatch(mut c, f, -7.0, -41.0, 16.0, 16.0, SEAM)
+        swatch(mut c, f, -1.0, -38.0, 4.0, 10.0, dye.sun)
+        swatch(mut c, f, -4.0, -35.0, 10.0, 4.0, dye.sun)
+    } else {
+        for j in 0..3 {
+            let g = f.shift(9.0, -32.0 + j.to_f32()*6.1)
+            quad(mut c, g.at(-7.0, 0.0), g.at(9.3, -9.0), g.at(8.3, -4.0), g.at(-7.0, 2.1), SEAM)
+        }
+    }
+    taper(mut c, f, -10.0, -2.0, 17.4, 17.9, SEAM)
+    swatch(mut c, placket, -5.0, -9.0, 10.0, 6.0, DENIM)
+    swatch(mut c, placket, -3.4, -8.0, 6.8, 2.0, PORCELAIN)
+    taper(mut c, f, -72.0, -52.0, 21.0, 16.0, SEAM)
+    taper(mut c, f, -68.0, -54.0, 19.0, 15.0, dye.fold)
+    tri(mut c, f.at(-21.0, -67.0), f.at(15.0, -54.0), f.at(-15.0, -55.0), dye.cloth)
+    tri(mut c, f.at(-20.0, -64.0), f.at(6.0, -54.0), f.at(-18.0, -59.0), dye.sun)
+}
+
+priv fn expression(mut c: Board, f: SeamFrame, a: Actor, t: f32, dye: Silks) {
+    let talk = a.mood == 4 || a.mood == 5
+    let fierce = a.mood == 2 || a.mood == 5
+    let hurt = a.mood == 1
+    let smile = a.mood == 3
+    let blink = std.f32.sin(t*2.26 + a.role.to_f32()*2.3) > 0.996
+    let turn = std.f32.abs(a.face)
+    let gaze = f.shift(a.face*10.5, 0.5)
+    let slant: f32 = if fierce { 6.2 } else if hurt { -4.8 } else if smile || talk { 0.0 } else { 2.6 }
+    for j in 0..2 {
+        let side: f32 = if j == 0 { -1.0 } else { 1.0 }
+        let eye = gaze.shift(side*(10.8 - 2.9*turn), 1.6)
+        let w = 3.5 - 0.8*side*a.face
+        let rise: f32 = if fierce { -6.6 } else if hurt { -10.0 } else { -8.1 }
+        if blink && !fierce && !hurt {
+            swatch(mut c, eye, -w*1.36, 0.0, w*2.72, 1.9, SEAM)
+        } else {
+            let h: f32 = if hurt { 6.8 } else if fierce { 4.6 } else { 5.6 }
+            cuff_arc(mut c, eye, 0.0, 0.0, w, h, SEAM)
+            cuff_arc(mut c, eye, -0.8 + a.face*0.8, -h*0.44, 1.03, 1.22, if fierce { dye.sun } else { PORCELAIN })
+        }
+        let inside = -side*5.2
+        let outside = side*(6.7 - 1.5*side*a.face)
+        quad(mut c, eye.at(inside, rise+slant*0.5), eye.at(outside, rise-slant*0.5),
+            eye.at(outside, rise-slant*0.5-1.4), eye.at(inside, rise+slant*0.5-3.3), SEAM)
+        if hurt {
+            tri(mut c, eye.at(side*2.0, 6.3), eye.at(side*5.5, 5.0), eye.at(side*4.0, 11.4), rgb(105u8, 175u8, 205u8))
+        }
+    }
+    let mouth = gaze.shift(a.face*1.5, 14.0)
+    let span = 1.0 - turn*0.14
+    if talk {
+        let open = 2.6 + 2.4*std.f32.sin(t*27.0) + 1.2*std.f32.sin(t*13.4)
+        let height = std.f32.max(1.7, open + (if fierce { 1.8 } else { 0.0 }))
+        cuff_arc(mut c, mouth, 0.0, 0.0, span*8.0, height, SEAM)
+        swatch(mut c, mouth, -span*5.2, -height*0.8, span*10.4, height*0.42, PORCELAIN)
+        if height > 3.2 {
+            cuff_arc(mut c, mouth, 0.0, height*0.57, span*3.8, height*0.24, rgb(229u8, 101u8, 116u8))
+        }
+    } else if hurt {
+        cuff_arc(mut c, mouth, 0.0, 0.0, 3.4, 3.8, SEAM)
+    } else {
+        let tilt: f32 = if smile { -3.9 } else if fierce { 2.8 } else { 0.4 }
+        let w: f32 = if smile { 9.4 } else { 6.6 }
+        quad(mut c, mouth.at(-w*span, tilt), mouth.at(0.0, 0.0), mouth.at(0.0, 2.3), mouth.at(-w*span, tilt+1.1), SEAM)
+        quad(mut c, mouth.at(w*span, tilt - 1.0), mouth.at(0.0, 0.0), mouth.at(0.0, 2.3), mouth.at(w*span, tilt+0.6), SEAM)
+    }
+}
+
+priv fn portrait(mut c: Board, cam: Lens, a: Actor, t: f32, dye: Silks) {
+    let head = project(cam, a.head)
+    let k = zoom(cam, a.head)
+    let f = seam_axis(head, project(cam, a.hip), k)
+    // A tight ink contour, a pearly light falloff and a colored lower edge.
+    oval(mut c, head, 31.6*k, 31.6*k, SEAM, SEAM, 40u64)
+    let edge = f.at(29.6, 0.0)
+    let rim = PORCELAIN_SHADE
+    for j in 1..41 {
+        let phase = j.to_f32()*0.15707963
+        let x = std.f32.cos(phase)
+        let y = std.f32.sin(phase)
+        let q = f.at(29.6*x, 29.6*y)
+        let shadow = ui.clamp01((y + x*0.6 + 0.13)*0.82)
+        let ink = bloodshot.mix_color(PORCELAIN, PORCELAIN_SHADE, shadow)
+        facet(mut c, f.at(-7.0, -8.0), edge, q, PORCELAIN, rim, ink, ui.engine.TRI_SHARP_AB | ui.engine.TRI_SHARP_CA)
+        if j > 1 && j < 15 {
+            quad(mut c, edge, q, f.at(28.0*x, 28.0*y), f.at(28.0*std.f32.cos(phase-0.15707963),
+                28.0*std.f32.sin(phase-0.15707963)), dye.sun)
+        }
+        edge = q
+        rim = ink
+    }
+    if a.role == 2 {
+        // A diagonal crimson brow wrap, knotted behind one ear.
+        quad(mut c, f.at(-29.8, -7.0), f.at(-22.6, -19.2), f.at(23.5, -18.0), f.at(26.8, -12.0), dye.fold)
+        tri(mut c, f.at(-29.8, -7.0), f.at(-24.4, -17.0), f.at(23.5, -18.0), dye.cloth)
+        tri(mut c, f.at(-28.4, -9.0), f.at(-15.0, -13.3), f.at(14.8, -15.5), dye.sun)
+    }
+    expression(mut c, f, a, t, dye)
+}
+
+priv fn actor(mut c: Board, cam: Lens, a: Actor, t: f32) {
+    let dye = silks(a.role)
+    let head = project(cam, a.head)
+    let hip = project(cam, a.hip)
+    let k = zoom(cam, a.hip)
+    let torso = seam_axis(head, hip, k)
+    let f = SeamFrame { base: hip, ..torso }
+    let far: f32 = if a.face < 0.0 { -1.0 } else { 1.0 }
+    let first = if far > 0.0 { a.right } else { a.left }
+    let second = if far > 0.0 { a.left } else { a.right }
+    let shoe = if far > 0.0 { a.boot_r } else { a.boot_l }
+    let other = if far > 0.0 { a.boot_l } else { a.boot_r }
+    ribbon(mut c, f.shift(0.0, -63.0), a, t, dye)
+    sleeve(mut c, cam, a, far, first, dye)
+    trouser(mut c, cam, a, far, shoe, dye, f)
+    trouser(mut c, cam, a, -far, other, dye, f)
+    jacket(mut c, f, a, dye)
+    portrait(mut c, cam, a, t, dye)
+    sleeve(mut c, cam, a, -far, second, dye)
+}

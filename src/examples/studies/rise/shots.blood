@@ -1,0 +1,145 @@
+/// Action coverage: a falling tracking shot, two hand inserts, four three-shot
+/// exchanges and the return to the summit. Lengths are seconds.
+namespace bloodshot.rise
+
+priv fn lens(x: f32, y: f32, d: f32, pan: f32, tilt: f32, roll: f32) -> Lens {
+    Lens { aim: pt(x,y,16.0), distance: d, yaw: pan, pitch: tilt, roll }
+}
+
+priv fn camera(t: f32) -> Lens {
+    if t < 2.1 {
+        let dolly = ease(t,0.0,1.85)
+        return lens(-123.0,-135.0,677.0-209.0*dolly,0.25-0.35*dolly,-0.24+0.36*dolly,0.035-0.075*dolly)
+    }
+    if t < 4.25 {
+        let h = dive(t)
+        let u = linear(t,2.1,4.25)
+        return lens(h.x-47.0,h.y-23.0+41.0*u,592.0+298.0*arc(u,0.0,1.0),0.43-0.39*u,-0.48+0.57*u,-0.36*std.f32.sin(6.28*u))
+    }
+    if t < 4.97 {
+        let a = rescue(t)
+        return lens(a.x,a.y,174.0+36.0*ease(t,4.43,4.97),0.04,-0.08,0.09)
+    }
+    if t < 7.0 {
+        let s = ease(t,4.94,6.75)
+        return lens(200.0-107.0*s,1815.0-91.0*s,551.0-130.0*s,0.16-0.35*s,-0.17,0.07-0.1*s)
+    }
+    if t < 10.8 {
+        let s = ease(t,7.0,10.7)
+        return lens(95.0,BASE-154.0,360.0-51.0*s,0.09-0.22*s,-0.06+0.16*s,0.0)
+    }
+    if t < 12.0 {
+        let s = ease(t,10.8,12.0)
+        return lens(95.0,1692.0-830.0*s,671.0+1642.0*s,0.18,0.08+0.17*s,0.0)
+    }
+    if t < 32.9 {
+        let u = local_time(t)
+        let sign: f32 = if chapter(t)%2 == 0 { -1.0 } else { 1.0 }
+        if u < 0.8 { return lens(1.0,-151.0,377.0+51.0*u,0.16,0.12,0.092*sign) }
+        if u < 1.65 { return lens(151.0,BASE-171.0,401.0+35.0*u,-0.12,-0.06,-0.088*sign) }
+        let h = obstacle_pose(t,0).hip
+        let strike = arc(u,3.28,3.51)
+        let pull = arc(u,1.65,if t >= 27.0 { 5.9 } else { 5.0 })
+        return lens(h.x+33.0+strike*6.0,h.y-72.0+15.0*strike,744.0-222.0*pull,sign*(0.39-0.19*(u-1.65)),0.14*std.f32.sin(u),sign*0.09*pull)
+    }
+    if t < 35.55 {
+        let close = ease(t,33.76,35.14)
+        return lens(-151.0+67.0*close,-118.0,594.0-199.0*close,0.29-0.47*close,0.06,0.06*close)
+    }
+    if t < 37.93 {
+        let h = finale(t,2).hip
+        return lens(h.x-35.0,h.y-11.0,615.0+175.0*arc(t,35.55,37.93),-0.18+0.49*ease(t,35.55,37.85),-0.16,0.16*arc(t,35.55,37.93))
+    }
+    if t < 38.98 { return lens(-4.0,-102.0,444.0,0.25,-0.21,-0.04) }
+    if t < 40.86 {
+        let h = finale(t,1).hip
+        return lens(h.x-16.0,h.y-37.0,513.0+322.0*arc(t,39.55,41.0),0.07,0.09,-0.14*arc(t,39.55,41.0))
+    }
+    if t < 41.52 {
+        let p = last_grip(t)
+        return lens(p.x,p.y,176.0+34.0*ease(t,41.0,41.52),0.04,-0.08,0.09)
+    }
+    let wide = ease(t,41.52,45.0)
+    return lens(-44.0-89.0*ease(t,41.52,42.4),-99.0-40.0*wide,402.0+233.0*wide,0.19-0.27*wide,-0.045,0.0)
+}
+
+priv fn anchor(mut c: Board, cam: Lens, t: f32) {
+    if t < 38.57 || t > 41.11 { return }
+    let hand = last_grip(t)
+    let end = finale(t,1).left
+    let release = linear(t,38.57,39.53)
+    let latch = between(hand,end,release*release)
+    let bend = shift(between(hand,latch,0.5),72.0*arc(t,38.57,39.54),0.0,0.0)
+    beam(mut c,cam,hand,bend,5.5,DARK)
+    beam(mut c,cam,bend,latch,5.5,DARK)
+    beam(mut c,cam,hand,bend,2.4,HONEY)
+    beam(mut c,cam,bend,latch,2.4,HONEY)
+    if t < 40.65 { gear(mut c,1,project(cam,latch),14.0*zoom(cam,latch)) }
+}
+
+priv fn net(mut c: Board, cam: Lens, t: f32) {
+    let mid = pt(191.0,704.0+21.0*arc(t,37.26,37.7),11.0)
+    for j in 0..7 {
+        let z = j.to_f32()*27.0-83.0
+        let a = pt(0.0,658.0,z)
+        let b = pt(360.0,658.0,z)
+        let p = P { z, ..mid }
+        beam(mut c,cam,a,p,3.4,HONEY)
+        beam(mut c,cam,p,b,3.4,HONEY)
+        beam(mut c,cam,b,pt(0.0,896.0,z),4.0,DARK)
+    }
+}
+
+priv fn shadow(mut c: Board, cam: Lens, a: Actor, y: f32) {
+    let center = pt(a.hip.x,y,a.hip.z)
+    let k = zoom(cam,center)
+    oval(mut c,project(cam,center),54.0*k,6.8*k,alpha(DARK,0.93),alpha(DARK,0.0),19)
+}
+
+priv fn story(t: f32, role: i32) -> Actor {
+    if t < 12.0 { return opening(t,role) }
+    if t < 32.9 { return obstacle_pose(t,role) }
+    finale(t,role)
+}
+priv fn visible(t: f32, role: i32) -> bool {
+    if t < 12.0 {
+        if role == 0 { return true }
+        if role == 1 { return t >= 4.04 }
+        return t < 2.69 || t >= 11.61
+    }
+    if t < 32.9 {
+        let u = local_time(t)
+        if u < 0.8 { return role == 2 }
+        if u < 1.65 { return role == 1 }
+        return role == 0
+    }
+    if role == 2 { return t < 37.93 }
+    if role == 1 { return t >= 38.98 }
+    return t < 36.38 || (t >= 37.93 && t < 38.98) || t >= 40.74
+}
+
+priv fn picture(mut c: Board, cam: Lens, t: f32) {
+    sky(mut c,cam,t)
+    tower(mut c,cam,t)
+    if t > 35.54 && t < 37.93 { net(mut c,cam,t) }
+    if t > 2.1 && t < 4.25 { moving_air(mut c,t,arc(t,2.1,4.25)) }
+    if t > 39.5 && t < 40.86 { moving_air(mut c,81.0-t,arc(t,39.5,40.86)) }
+    anchor(mut c,cam,t)
+    for j in 0..3 {
+        let role = (2-j).to_i32()
+        if !visible(t,role) { continue }
+        let a = story(t,role)
+        let floor = if a.hip.y > 1200.0 { BASE } else { 0.0 }
+        if (a.boot_l.y-floor+10.0).abs() < 7.0 { shadow(mut c,cam,a,floor) }
+        actor(mut c,cam,a,t)
+        if t >= 12.0 && t < 32.9 { trial(mut c,cam,t,a) }
+    }
+    if t < 2.5 { sparks(mut c,project(cam,pt(-57.0,-154.0,24.0)),(t-2.06)/0.36,EMBER) }
+    if t > 4.39 && t < 5.0 { sparks(mut c,project(cam,rescue(t)),(t-4.39)/0.43,HONEY) }
+    if t > 32.89 && t < 33.6 { sparks(mut c,project(cam,pt(-55.0,0.0,24.0)),(t-32.89)/0.6,HONEY) }
+    if t > 35.02 && t < 35.55 { sparks(mut c,project(cam,pt(-69.0,-145.0,42.0)),(t-35.02)/0.51,LIGHT) }
+    if t > 41.0 && t < 41.6 { sparks(mut c,project(cam,last_grip(t)),(t-41.0)/0.44,SEA) }
+    // Protect the subtitle area without an opaque letterbox.
+    band(mut c,0.0,675.0,540.0,285.0,alpha(DARK,0.0),alpha(DARK,0.91))
+    band(mut c,0.0,0.0,540.0,131.0,alpha(DARK,0.44),alpha(DARK,0.0))
+}

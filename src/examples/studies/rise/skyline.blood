@@ -1,0 +1,195 @@
+/// The tower runs from the service balcony at y=1848 to the summit at y=0.
+/// Three speeds of parallax carry the descent all the way through the clouds.
+namespace bloodshot.rise
+
+priv const BASE: f32 = 1848.0
+priv const DARK: ui.Color = ui.Color.srgb(10u8,17u8,38u8,1.0)
+priv const HONEY: ui.Color = ui.Color.srgb(255u8,205u8,78u8,1.0)
+priv const EMBER: ui.Color = ui.Color.srgb(255u8,70u8,85u8,1.0)
+priv const SEA: ui.Color = ui.Color.srgb(69u8,255u8,199u8,1.0)
+priv const LIGHT: ui.Color = ui.Color.srgb(255u8,248u8,226u8,1.0)
+
+priv fn fract(x: f32) -> f32 { x-std.f32.floor(x) }
+priv fn sky(mut c: Board, cam: Lens, t: f32) {
+    let dawn = ease(t,36.0,43.4)
+    let height = ui.clamp01(cam.aim.y/BASE)
+    let horizon = 534.0+cam.pitch*295.0-215.0*height
+    let mist = ui.Color.mix_srgb(rgb(251u8,143u8,126u8),rgb(255u8,225u8,145u8),dawn)
+    let light = ui.Color.mix_srgb(rgb(113u8,124u8,180u8),rgb(255u8,145u8,100u8),dawn)
+    let night = ui.Color.mix_srgb(rgb(14u8,23u8,64u8),rgb(78u8,55u8,115u8),dawn)
+    band(mut c,0.0,0.0,540.0,horizon*0.62,night,light)
+    band(mut c,0.0,horizon*0.62-0.5,540.0,horizon*0.38+1.0,light,mist)
+    band(mut c,0.0,horizon,540.0,960.0-horizon,mist,night)
+    let sun = screen(380.0+cam.yaw*280.0-cam.aim.x*0.13-134.0*dawn,horizon-98.0+height*192.0-105.0*dawn)
+    let radius = 63.0+52.0*dawn
+    oval(mut c,sun,360.0,360.0,alpha(HONEY,0.8),alpha(EMBER,0.0),34)
+    oval(mut c,sun,radius*1.32,radius*1.32,LIGHT,alpha(LIGHT,0.0),42)
+    oval(mut c,sun,radius,radius,LIGHT,rgb(255u8,232u8,160u8),52)
+    for i in 0..42 {
+        let j = i.to_f32()
+        let x = fract(0.647*j+0.18*cam.yaw+t*0.002)*540.0
+        let y = fract(0.389*j)*horizon*0.71
+        let l = 1.0+fract(j*0.79)*2.4
+        let star = alpha(LIGHT,0.35+0.25*std.f32.sin(t*2.0+j))
+        tri(mut c,screen(x-l,y),screen(x,y-l*0.55),screen(x+l,y),star)
+    }
+    for i in 0..19 {
+        let j = i.to_f32()
+        let x = fract(0.329*j+0.15*cam.yaw+t*(0.003+0.00021*j))*950.0-200.0
+        let y = horizon-260.0+fract(j*0.539)*315.0-height*103.0
+        let w = 56.0+fract(0.71*j)*171.0
+        let ink = alpha(LIGHT,0.11+fract(0.38*j)*0.24)
+        tri(mut c,screen(x-w,y+3.0),screen(x+0.19*w,y-5.0),screen(x+w,y-2.0),ink)
+        tri(mut c,screen(x-0.61*w,y+8.0),screen(x+0.02*w,y+2.0),screen(x+0.7*w,y+4.0),ink)
+    }
+    for k in 0..3 {
+        let layer = k.to_f32()
+        let scale = 27.0+24.0*layer
+        let drift = (cam.yaw*330.0-cam.aim.x*0.21)*(1.0+0.35*layer)
+        let base = horizon+19.0+layer*(126.0-109.0*height)
+        let body = ui.Color.mix_srgb(rgb(47u8,42u8,85u8),rgb(158u8,91u8,104u8),dawn*0.65)
+        let tint = ui.Color.mix_srgb(mist,body,0.34+layer*0.31)
+        for i in 0..26 {
+            let j = i.to_f32()+layer*17.0
+            let x = (i.to_f32()-3.0)*scale+drift
+            if x < -scale-10.0 || x > 545.0 { continue }
+            let y = base-(0.35+fract(j*0.719))*scale*2.1+cam.roll*(x-270.0)
+            let w = scale*(0.66+fract(j*0.543)*0.37)
+            let side = w*0.23
+            band(mut c,x,y,w,975.0-y,tint,night)
+            band(mut c,x+w-side,y,side,975.0-y,alpha(DARK,0.27),alpha(DARK,0.66))
+            band(mut c,x+side,y-side*0.76,w-2.0*side,side,tint,tint)
+            if i%3 == 0 {
+                band(mut c,x+w*0.47,y-side*3.0,1.7,side*2.5,tint,tint)
+                dot(mut c,screen(x+w*0.47,y-side*3.0),1.65,alpha(EMBER,0.88))
+            }
+            if k == 2 {
+                for n in 0..15 {
+                    let l = n.to_f32()
+                    let warm = fract(j*0.79+l*0.43) > 0.61
+                    let win = if warm { alpha(mist,0.68) } else { alpha(night,0.55) }
+                    band(mut c,x+4.0,y+10.0+l*16.0,w*0.46,3.4,win,win)
+                    band(mut c,x+w*0.59,y+10.0+l*16.0,w*0.09,3.4,win,win)
+                }
+            }
+        }
+        let haze = alpha(light,0.35-layer*0.11)
+        band(mut c,0.0,base,540.0,290.0,alpha(mist,0.0),haze)
+    }
+    // Cold air in the canyon. Long, sunlit contrails give the horizon scale.
+    band(mut c,0.0,0.0,540.0,960.0,alpha(night,0.0),alpha(DARK,0.62))
+    let plane_x = 520.0-fract(t*0.04)*590.0
+    let plane_y = 130.0+plane_x*0.22
+    tri(mut c,screen(plane_x,plane_y),screen(plane_x+175.0,plane_y+36.0),screen(plane_x+175.0,plane_y+39.0),alpha(LIGHT,0.26))
+    dot(mut c,screen(plane_x,plane_y),1.8,LIGHT)
+}
+
+priv fn deck(mut c: Board, cam: Lens, x: f32, y: f32, end: f32, z: f32, deep: f32) {
+    let steel = rgb(66u8,90u8,123u8)
+    let a = pt(x,y,z)
+    let b = pt(end,y,z)
+    plane(mut c,cam,shift(a,0.0,0.0,-deep),shift(b,0.0,0.0,-deep),b,a,steel,rgb(150u8,177u8,194u8))
+    for i in 1..9 {
+        let p = between(a,b,i.to_f32()/9.0)
+        beam(mut c,cam,p,shift(p,0.0,0.0,-deep),1.2,alpha(DARK,0.46))
+    }
+    plane(mut c,cam,a,b,shift(b,0.0,27.0,0.0),shift(a,0.0,27.0,0.0),steel,DARK)
+    beam(mut c,cam,a,b,3.5,LIGHT)
+    beam(mut c,cam,shift(a,0.0,19.0,0.0),shift(b,0.0,19.0,0.0),3.0,HONEY)
+    for i in 0..6 {
+        let p = between(a,b,(i.to_f32()+0.5)/6.0)
+        beam(mut c,cam,shift(p,-9.0,9.0,0.0),shift(p,9.0,9.0,0.0),3.5,DARK)
+    }
+}
+
+priv fn tower(mut c: Board, cam: Lens, t: f32) {
+    let frame = rgb(19u8,32u8,54u8)
+    let edge = rgb(99u8,154u8,184u8)
+    let glass = rgb(40u8,69u8,103u8)
+    let rim = rgb(241u8,158u8,119u8)
+    // Glass curtain wall. Project all four corners, including the return behind the ladder.
+    for i in 0..24 {
+        let y = i.to_f32()*126.0
+        if (cam.aim.y-y).abs() > cam.distance*1.3+240.0 { continue }
+        plane(mut c,cam,pt(0.0,y,64.0),pt(0.0,y,-282.0),pt(0.0,y+127.0,-282.0),pt(0.0,y+127.0,64.0),glass,frame)
+        if cam.distance > 1000.0 {
+            plane(mut c,cam,pt(-506.0,y,64.0),pt(0.0,y,64.0),pt(0.0,y+127.0,64.0),pt(-506.0,y+127.0,64.0),glass,DARK)
+            beam(mut c,cam,pt(-506.0,y,64.0),pt(0.0,y,64.0),3.6,edge)
+            continue
+        }
+        for j in 0..6 {
+            let a = pt(-84.0*j.to_f32(),y,64.0)
+            let b = shift(a,-84.5,0.0,0.0)
+            plane(mut c,cam,b,a,shift(a,0.0,127.0,0.0),shift(b,0.0,127.0,0.0),glass,DARK)
+            let shine = if (i*7+j*13)%5 == 1 { rim } else { edge }
+            plane(mut c,cam,shift(b,6.0,6.0,0.0),shift(a,-6.0,6.0,0.0),shift(a,-6.0,84.0,0.0),shift(b,6.0,84.0,0.0),alpha(shine,0.68),alpha(glass,0.25))
+            for n in 0..3 {
+                let dy = 10.0+27.0*n.to_f32()
+                beam(mut c,cam,shift(b,5.0,dy,0.0),shift(a,-6.0,dy,0.0),1.2,frame)
+            }
+            beam(mut c,cam,a,shift(a,0.0,126.0,0.0),4.0,frame)
+            beam(mut c,cam,shift(a,-4.0,0.0,0.0),shift(a,-4.0,126.0,0.0),1.2,edge)
+            beam(mut c,cam,shift(b,14.0,103.0,0.0),shift(b,38.0,103.0,0.0),2.2,shine)
+        }
+        beam(mut c,cam,pt(0.0,y,64.0),pt(0.0,y+126.0,64.0),7.0,frame)
+        beam(mut c,cam,pt(0.0,y,64.0),pt(0.0,y+126.0,64.0),1.5,rim)
+    }
+    if cam.aim.y < 900.0 || cam.distance > 1120.0 {
+        deck(mut c,cam,-540.0,0.0,0.0,66.0,350.0)
+        // Summit marker on two posts.
+        for j in 0..2 {
+            let x = -238.0+184.0*j.to_f32()
+            beam(mut c,cam,pt(x,0.0,-94.0),pt(x,-369.0,-94.0),6.0,frame)
+            beam(mut c,cam,pt(x+2.0,0.0,-94.0),pt(x+2.0,-369.0,-94.0),1.4,rim)
+        }
+        plane(mut c,cam,pt(-269.0,-383.0,-94.0),pt(-23.0,-383.0,-94.0),pt(-23.0,-329.0,-94.0),pt(-269.0,-329.0,-94.0),DARK,glass)
+        neon(mut c,cam)
+        beam(mut c,cam,pt(-269.0,-383.0,-94.0),pt(-23.0,-383.0,-94.0),3.0,HONEY)
+        beam(mut c,cam,pt(-269.0,-329.0,-94.0),pt(-23.0,-329.0,-94.0),2.0,HONEY)
+    }
+    for i in 0..42 {
+        let y = i.to_f32()*44.0
+        if (cam.aim.y-y).abs() > cam.distance+135.0 { continue }
+        if t > 17.65 && i >= 21 && i <= 24 { continue }
+        for j in 0..2 {
+            let a = pt(19.0+88.0*j.to_f32(),y,-21.0)
+            let b = shift(a,0.0,45.0,0.0)
+            beam(mut c,cam,a,b,11.0,frame)
+            beam(mut c,cam,a,b,6.0,edge)
+            beam(mut c,cam,shift(a,2.0,0.0,0.0),shift(b,2.0,0.0,0.0),1.8,LIGHT)
+        }
+        let l = pt(19.0,y,-21.0)
+        let r = pt(107.0,y,-21.0)
+        if i%3 == 0 { beam(mut c,cam,pt(0.0,y+19.0,24.0),l,8.0,frame) }
+        beam(mut c,cam,l,r,10.0,frame)
+        beam(mut c,cam,l,r,6.0,rim)
+        beam(mut c,cam,shift(l,0.0,-2.0,0.0),shift(r,0.0,-2.0,0.0),2.1,HONEY)
+    }
+    if cam.aim.y > 910.0 || cam.distance > 1120.0 {
+        beam(mut c,cam,pt(-5.0,BASE+182.0,34.0),pt(172.0,BASE,34.0),20.0,frame)
+        beam(mut c,cam,pt(-5.0,BASE+182.0,34.0),pt(172.0,BASE,34.0),5.0,edge)
+        deck(mut c,cam,-16.0,BASE,194.0,72.0,220.0)
+    }
+}
+
+
+// Mount the seven neon letters in the same perspective plane as their backing.
+// Paths use a 3 by 3 grid in reading order.
+priv fn neon(mut c: Board, cam: Lens) {
+    let paths = ["210345876","0367852","2103678","2103678","2103678 345","210345876","210345876"]
+    for i in 0..7u64 {
+        let path = paths[i]
+        let x = -249.0+i.to_f32()*31.0
+        let last = pt(x,-370.0,-93.0)
+        for j in 0..path.len() {
+            if path.byte(j) == ' ' { continue }
+            let n = path.byte(j)-48u8
+            let p = pt(x+(n%3u8).to_f32()*9.3,-370.0+(n/3u8).to_f32()*14.0,-93.0)
+            if j > 0 && path.byte(j-1) != ' ' {
+                beam(mut c,cam,last,p,9.0,alpha(HONEY,0.23))
+                beam(mut c,cam,last,p,4.4,HONEY)
+            }
+            last = p
+        }
+    }
+}

@@ -1,0 +1,211 @@
+/// Threats travel down the right edge of the tower. Green and amber trails run against them.
+namespace bloodshot.rise
+
+priv fn sparks(mut c: Board, o: ui.canvas.Pt, t: f32, col: ui.Color) {
+    if t <= 0.0 || t >= 1.0 { return }
+    for j in 0..31 {
+        let i = j.to_f32()
+        let a = i*2.4
+        let speed = (1.0-fract(i*0.713)*0.76)*320.0
+        let dx = std.f32.cos(a)*speed
+        let dy = std.f32.sin(a)*speed
+        let start = t*(0.4+0.45*t)
+        let width = 5.0*(1.0-t)
+        let from = o.translate(dx*start,dy*start+t*t*78.0)
+        tri(mut c,from.translate(-std.f32.sin(a)*width,std.f32.cos(a)*width),from.translate(std.f32.sin(a)*width,-std.f32.cos(a)*width),o.translate(dx*t,dy*t+t*t*78.0),alpha(col,1.0-t))
+    }
+    oval(mut c,o,226.0*t,226.0*t,alpha(LIGHT,1.0-t),alpha(col,0.0),27)
+}
+
+priv fn moving_air(mut c: Board, t: f32, strength: f32) {
+    if strength <= 0.0 { return }
+    for j in 0..48 {
+        let i = j.to_f32()
+        let x = fract(i*0.776)*540.0
+        let y = fract(i*0.338-t*(0.6+fract(i*0.59)*1.8))*1140.0
+        let fade = (x-270.0).abs()/270.0
+        tri(mut c,screen(x,y),screen(x+2.1,y),screen(x-6.0,y-157.0*strength),alpha(LIGHT,strength*fade*0.63))
+    }
+}
+
+priv fn rock(mut c: Board, o: ui.canvas.Pt, k: f32, phase: f32) {
+    let p = o.translate(k*std.f32.cos(phase),k*std.f32.sin(phase))
+    let mid = o.translate(-0.31*k,-0.24*k)
+    for i in 1..10 {
+        let angle = phase+i.to_f32()*0.6981317
+        let r = if i%2 == 0 { k*0.89 } else { k }
+        let q = o.translate(r*std.f32.cos(angle),r*std.f32.sin(angle))
+        let shade = ui.Color.mix_srgb(rgb(37,25,55),rgb(181,67,67),0.5-std.f32.sin(angle)*0.5)
+        gradient(mut c,mid,p,q,shade,DARK,shade)
+        bar(mut c,p,q,k*0.045,EMBER)
+        if i%3 == 0 { bar(mut c,between_screen(mid,p,0.4),p,k*0.046,alpha(HONEY,0.88)) }
+        p = q
+    }
+}
+priv fn between_screen(a: ui.canvas.Pt, b: ui.canvas.Pt, u: f32) -> ui.canvas.Pt {
+    screen(blend(a.x,b.x,u),blend(a.y,b.y,u))
+}
+priv fn flame(mut c: Board, o: ui.canvas.Pt, k: f32, t: f32) {
+    oval(mut c,o,k*1.85,k*1.88,EMBER,alpha(EMBER,0.0),24)
+    for i in 0..15 {
+        let x = (fract(i.to_f32()*0.61)-0.5)*k*1.78
+        let a = i.to_f32()*2.4+t*14.0
+        let d = 0.4+0.48*std.f32.cos(a)
+        let p = o.translate(x,(0.1+0.17*d)*k)
+        let tip = p.translate(k*0.26*std.f32.sin(a),-k*(0.72+d))
+        let fill = if i < 8 { EMBER } else { HONEY }
+        gradient(mut c,p.translate(-k*0.28,0.0),p.translate(k*0.28,0.0),tip,fill,fill,alpha(EMBER,0.4))
+        dot(mut c,p,k*0.19,fill)
+    }
+    oval(mut c,o,k*0.78,k*0.52,LIGHT,alpha(HONEY,0.0),18)
+}
+
+priv fn hazard(mut c: Board, kind: i32, o: ui.canvas.Pt, k: f32, u: f32) {
+    if kind == 0 { rock(mut c,o,k,u*2.4); return }
+    if kind == 2 { flame(mut c,o,k,u); return }
+    let blade = kind == 1
+    let phi = if blade { u*6.8 } else { 0.46+u*2.7 }
+    let x = k*std.f32.cos(phi)
+    let y = k*std.f32.sin(phi)
+    let l = o.translate(-x,-y)
+    let r = o.translate(x,y)
+    let handle = o.translate(y*1.84,-x*1.84)
+    bar(mut c,handle,o,k*0.28,DARK)
+    bar(mut c,handle,o,k*0.145,EMBER)
+    if blade {
+        let a = o.translate(y*0.28,-x*0.28)
+        let b = o.translate(-y*0.67,x*0.67)
+        tri(mut c,a,l,b,LIGHT)
+        tri(mut c,a,r,b,rgb(151,187,210))
+        bar(mut c,l,r,k*0.17,EMBER)
+    } else {
+        bar(mut c,l,r,k*1.13,DARK)
+        bar(mut c,l,r,k*0.83,rgb(106,45,79))
+        bar(mut c,l,r,k*0.19,HONEY)
+        for j in 0..2 {
+            let p = if j == 0 { l } else { r }
+            bar(mut c,p.translate(-y*0.65,x*0.65),p.translate(y*0.65,-x*0.65),k*0.39,EMBER)
+        }
+    }
+    dot(mut c,o,k*0.22,DARK)
+    dot(mut c,o,k*0.12,HONEY)
+}
+
+priv fn gear(mut c: Board, kind: i32, o: ui.canvas.Pt, k: f32) {
+    let tint = rgb(17,129,122)
+    oval(mut c,o,k*2.1,k*2.1,alpha(SEA,0.56),alpha(SEA,0.0),20)
+    if kind == 0 {
+        for j in 0..3 {
+            let d = k*(1.0-j.to_f32()*0.12)
+            let hue = if j == 0 { DARK } else if j == 1 { SEA } else { tint }
+            let l = o.translate(-0.91*d,-0.61*d)
+            let r = o.translate(0.91*d,-0.61*d)
+            let a = o.translate(0.7*d,0.48*d)
+            let b = o.translate(-0.7*d,0.48*d)
+            tri(mut c,l,r,o.translate(0.0,-0.97*d),hue)
+            quad(mut c,l,r,a,b,hue)
+            tri(mut c,a,b,o.translate(0.0,1.08*d),hue)
+        }
+        tri(mut c,o.translate(-0.5*k,-0.16*k),o.translate(0.0,-0.53*k),o.translate(0.5*k,-0.16*k),LIGHT)
+        tri(mut c,o.translate(-0.22*k,-0.24*k),o.translate(0.22*k,-0.24*k),o.translate(0.0,0.53*k),HONEY)
+    } else if kind == 1 {
+        bar(mut c,o.translate(0.0,-k),o.translate(0.0,k*0.78),k*0.23,DARK)
+        bar(mut c,o.translate(0.0,-k),o.translate(0.0,k*0.78),k*0.12,LIGHT)
+        for j in 0..2 {
+            let x = if j == 0 { k*0.76 } else { -k*0.76 }
+            let p = o.translate(x,-k*0.15)
+            bar(mut c,p,o.translate(0.0,k*0.37),k*0.17,SEA)
+            tri(mut c,p.translate(-0.24*k,0.0),p.translate(0.24*k,0.0),p.translate(-x*0.22,-0.54*k),SEA)
+        }
+        dot(mut c,o.translate(0.0,k*0.72),0.23*k,SEA)
+        dot(mut c,o.translate(0.0,k*0.72),0.14*k,DARK)
+    } else if kind == 2 {
+        band(mut c,o.x-0.52*k,o.y-k*0.74,k*1.04,k*1.77,DARK,tint)
+        band(mut c,o.x-0.41*k,o.y-k*0.67,k*0.82,k*1.61,SEA,tint)
+        bar(mut c,o.translate(-0.54*k,-k*0.94),o.translate(k*0.52,-k*0.94),k*0.21,DARK)
+        bar(mut c,o.translate(0.0,-k*0.72),o.translate(-k*0.76,-k*1.31),k*0.31,DARK)
+        band(mut c,o.x-0.4*k,o.y-k*0.13,k*0.8,k*0.42,LIGHT,LIGHT)
+        bar(mut c,o.translate(0.0,-k*0.25),o.translate(0.0,k*0.44),k*0.25,EMBER)
+    } else {
+        for i in 0..6 {
+            let y = -0.1+i.to_f32()*0.17
+            let x = if i%2 == 0 { -k*0.46 } else { k*0.46 }
+            bar(mut c,o.translate(x,y*k),o.translate(-x,(y+0.17)*k),k*0.09,SEA)
+        }
+        bar(mut c,o.translate(-k*0.75,k*0.92),o.translate(k*0.75,k*0.92),k*0.19,SEA)
+        band(mut c,o.x-k*0.58,o.y-k*0.96,k*0.8,k*0.88,DARK,tint)
+        bar(mut c,o.translate(-k*0.63,-0.22*k),o.translate(0.75*k,-0.22*k),k*0.45,HONEY)
+    }
+}
+
+priv fn trial(mut c: Board, cam: Lens, t: f32, a: Actor) {
+    let u = local_time(t)
+    let kind = chapter(t)
+    let o = project(cam,a.right)
+    let scale = zoom(cam,a.right)
+    if a.role == 2 {
+        let q = ease(u,0.52,0.97)
+        hazard(mut c,kind,o.translate(scale*68.0*q,scale*(134.0*q-42.0*arc(u,0.52,0.97))),scale*38.0,u)
+        return
+    }
+    if a.role == 1 {
+        let q = ease(u,1.2,1.75)
+        gear(mut c,kind,o.translate(-21.0*q*scale,-213.0*q*scale),scale*26.0)
+        return
+    }
+    let level = BASE-114.0-(10.0*kind.to_f32()+(if kind == 1 { 5.0 } else { 7.0 }))*44.0
+    let impact = pt(if kind == 3 { 56.0 } else { 106.0 },level-176.0,42.0)
+    let p = project(cam,impact)
+    let force = zoom(cam,impact)
+    let fall = linear(u,1.62,3.3)
+    let after = linear(u,3.3,4.36)
+    let rock_y = -379.0*(1.0-fall*fall)+294.0*after*after-80.0*arc(u,3.3,4.36)
+    let pos = p.translate((if kind == 1 { -38.0 } else { 0.0 })+force*335.0*after,force*rock_y)
+    if u < 4.31 && (kind != 2 || u < 3.82) {
+        if kind == 1 {
+            for j in 0..5 {
+                let b = project(cam,pt(63.0,924.0+44.0*j.to_f32(),0.0))
+                let q = linear(u,1.67,2.96)
+                let x = j.to_f32()*0.9
+                let m = b.translate(q*154.0*std.f32.sin(x)*force,q*q*346.0*force)
+                bar(mut c,m,m.translate(81.0*force*std.f32.sin(u+x),81.0*force*std.f32.cos(u+x)),6.0*force,HONEY)
+            }
+        }
+        let size = if kind == 2 { 64.0*(1.0-ease(u,3.24,3.84)) } else { 49.0 }
+        hazard(mut c,kind,pos,force*size,u)
+    }
+    let pass = 1.0-ease(u,1.65,2.31)
+    let fly = o.translate(65.0*scale*pass,394.0*scale*pass)
+    if pass > 0.01 {
+        tri(mut c,fly.translate(-11.0,0.0),fly.translate(9.0,0.0),fly.translate(57.0,202.0),alpha(SEA,0.72))
+    }
+    if kind == 1 && u > 2.44 && u < 4.88 {
+        let hook = between_screen(o,project(cam,pt(108.0,880.0,-12.0)),ease(u,2.44,3.13))
+        bar(mut c,o,hook,6.0,DARK)
+        bar(mut c,o,hook,2.8,SEA)
+        gear(mut c,1,hook,23.0*scale)
+    } else if kind == 3 && u > 2.31 {
+        for j in 0..2 {
+            let boot = if j == 0 { a.boot_l } else { a.boot_r }
+            let spring = between_screen(fly,project(cam,boot),ease(u,2.31,2.78))
+            if u < 4.76 { gear(mut c,3,spring,scale*21.0) }
+            if u >= 3.31 && u < 4.92 {
+                let v = arc(u,3.31,4.92)
+                gradient(mut c,spring.translate(-14.0,0.0),spring.translate(14.0,0.0),spring.translate(-56.0*v,289.0*v),SEA,LIGHT,alpha(HONEY,0.0))
+            }
+        }
+    } else if u < 4.12 {
+        let w = if kind == 0 { 27.0+27.0*ease(u,2.33,2.98) } else { 24.0 }
+        gear(mut c,kind,fly,scale*w*(1.0-ease(u,3.86,4.12)))
+    }
+    if kind == 2 && u > 2.79 && u < 3.92 {
+        for j in 0..26 {
+            let i = j.to_f32()
+            let s = fract((u-2.79)*2.6+i*0.27)
+            let center = between_screen(o.translate(-18.0*scale,-29.0*scale),p,s)
+            let cloud = center.translate(39.0*s*std.f32.sin(i*7.6),-s*44.0)
+            oval(mut c,cloud,(9.0+s*20.0)*scale,(9.0+s*20.0)*scale,alpha(LIGHT,0.94),alpha(SEA,0.0),10)
+        }
+    }
+    sparks(mut c,p,(u-3.29)/0.61,if kind == 2 { SEA } else { HONEY })
+}
