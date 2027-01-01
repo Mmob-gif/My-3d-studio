@@ -132,6 +132,7 @@ Summary of the core rules (full guides live in `skills/bloodshot/references/`).
 - **Film Location & Render:** Place new channel films inside `src/examples/studies/<short_name>.blood` (using namespace `bloodshot.<short_name>`) and update `.github/workflows/render.yml` so GitHub Actions renders that exact film into `output.mp4`.
 - **Stills & Verification First:** Always run `./scripts/bloodshot verify <film>` until `CLEAN` and inspect key stills before triggering a full render.
 - **Privacy:** Never commit completed channel productions, private voice files, or credentials to GitHub without Ranjit's explicit permission.
+- NEVER run ./scripts/bloodshot render locally inside Codex to generate a full MP4. Only run verify and 1–3 stills locally; leave full MP4 rendering strictly to GitHub Actions.
 
 ### Ink Blade Character & Visual Bible
 - **Signature Design:** Retain the *Ink Blade* aesthetic across all new productions—circular white head, tapered body silhouette, clean five-finger hand proportions (never bulky), and minimalist expressive features.
