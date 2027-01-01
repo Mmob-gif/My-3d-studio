@@ -122,3 +122,24 @@ Summary of the core rules (full guides live in `skills/bloodshot/references/`).
   notice timestamp-preserving edits. `target/<film>` is a standalone macOS executable; copy it
   with its referenced assets (preserving repo-relative paths) to run on another compatible Mac.
   Nothing rendered is committed.
+
+
+## Becoming Unstoppable Channel Direction (Creator Rules)
+
+### Communication & Workflow
+- **Language:** Talk with Ranjit in natural Nepali mixed with familiar English production terms. Keep all on-screen dialogue, character names, titles, and upload copy in English unless directed otherwise.
+- **Autonomy:** Handle all Blood coding, `.github/workflows/render.yml` updates, and verification autonomously without asking Ranjit to write code manually.
+- **Film Location & Render:** Place new channel films inside `src/examples/studies/<short_name>.blood` (using namespace `bloodshot.<short_name>`) and update `.github/workflows/render.yml` so GitHub Actions renders that exact film into `output.mp4`.
+- **Stills & Verification First:** Always run `./scripts/bloodshot verify <film>` until `CLEAN` and inspect key stills before triggering a full render.
+- **Privacy:** Never commit completed channel productions, private voice files, or credentials to GitHub without Ranjit's explicit permission.
+
+### Ink Blade Character & Visual Bible
+- **Signature Design:** Retain the *Ink Blade* aesthetic across all new productions—circular white head, tapered body silhouette, clean five-finger hand proportions (never bulky), and minimalist expressive features.
+- **Complete Wardrobe:** Every new character must wear a complete outfit suited to the action (top, lower garment, and footwear, or explicit bare feet). Maintain identical cuts, colors, hip coverage, and leg silhouettes across turns and camera cuts.
+- **Independent Casting:** Start every new story premise with a fresh, empty cast. Never reuse *YOU* and *FRIEND* (or their orange/blue styling, mechanic, or businessman roles) outside *The Promise Under the Tree* unless explicitly requested.
+- **Labels & Watermark:** Place one readable overhead name above each active character with consistent screen spacing through camera zooms. Inspect single-person close-ups so no stray dark figures appear. Include the small translucent `BECOMING UNSTOPPABLE` mark at the bottom throughout.
+
+### Channel Formats
+- **phonk:** `1080x1920`, 60 fps, 30–45s. Beat-led action on `BeatGrid`, story turn on the drop, ending with `"WHICH ONE ARE YOU?"` in Georgia font.
+- **story:** `1080x1920`, 30 or 60 fps. Hook, decision, visible consequence, dialogue-led, ending with a unique earned line in Georgia font.
+- **film:** `1920x1080`, 30 fps. Cinematic 3D storytelling (1–2.5+ mins) led by screenplay and voice timing.
