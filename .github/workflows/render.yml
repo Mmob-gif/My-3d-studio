@@ -1,0 +1,29 @@
+name: Render Bloodshot Video
+
+on:
+  push:
+    paths:
+      - 'src/**'
+  workflow_dispatch:
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Bloodshot
+        run: |
+          chmod +x ./scripts/bloodshot
+          ./scripts/bloodshot setup --no-oidn
+
+      - name: Render Video
+        run: |
+          ./scripts/bloodshot render src/examples/hello.blood -o output.mp4
+
+      - name: Upload MP4 Video
+        uses: actions/upload-artifact@v4
+        with:
+          name: rendered-video
+          path: output.mp4
